@@ -1,54 +1,28 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Analysis Report – SitePulse</title>
+  <meta name="theme-color" content="#090b12" />
+  <title>Website Intelligence Report | SitePulse</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/dashboard.css" />
 </head>
-<body>
-  <header class="navbar">
+<body class="report-page">
+  <header class="navbar report-navbar">
     <div class="container nav-inner">
-      <a href="index.html" class="brand">
-        <img src="assets/logo.svg" alt="SitePulse Logo" />
-        <div>
-          SitePulse
-          <span class="brand-sub">Enterprise Security Audit</span>
-        </div>
-      </a>
-      <nav class="nav-links">
-        <a href="index.html">Home</a>
-        <a href="analysis.html" class="active">Analysis Report</a>
-        <a href="history.html">History</a>
+      <a href="index.html" class="brand"><img src="assets/logo.svg" alt="SitePulse Logo" /><div>SitePulse<span class="brand-sub">Website Intelligence</span></div></a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="index.html">Overview</a><a href="analysis.html" class="active">Analysis</a><a href="history.html">Scan History</a>
       </nav>
-      <div class="status-pill" id="backend-status">
-        <span class="status-dot" id="status-dot"></span>
-        <span id="status-text">Checking API...</span>
-      </div>
+      <div class="status-pill" id="backend-status"><span class="status-dot" id="status-dot"></span><span id="status-text">Checking API...</span></div>
     </div>
   </header>
-
   <main id="report-root">
-    <div class="container" style="padding: 3rem 1.25rem; text-align:center;" id="empty-state">
-      <h2>No Analysis Report Loaded</h2>
-      <p style="color:var(--text-secondary); margin: 0.75rem 0 1.5rem;">
-        Enter a website URL on the homepage or select a previous scan from History.
-      </p>
-      <a href="index.html" class="btn-primary">Go to Homepage</a>
-    </div>
+    <div class="container report-empty" id="empty-state"><div class="empty-icon">◎</div><h2>No analysis report yet</h2><p>Run a website scan or open a previous result from Scan History.</p><a href="index.html" class="btn-primary">Start a new scan</a></div>
   </main>
-
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div><strong>SitePulse</strong> – Website Enterprise Security Audit Analyzer</div>
-      <div>Passive checks cannot discover every vulnerability or guarantee a website is secure.</div>
-    </div>
-  </footer>
-
-  <script src="js/app.js"></script>
-  <script src="js/analysis.js"></script>
+  <footer class="footer"><div class="container footer-inner"><div><strong>SitePulse</strong> · Website Intelligence &amp; Security Analysis</div><div>Passive checks provide indicators, not a guarantee that a website is secure.</div></div></footer>
+  <script src="js/app.js"></script><script src="js/analysis.js"></script>
 </body>
 </html>
-
