@@ -1,0 +1,144 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SitePulse – Website Intelligence & Security Analyzer</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="index.html" class="brand">
+        <img src="assets/logo.svg" alt="SitePulse Logo" />
+        <div>
+          SitePulse
+          <span class="brand-sub">Enterprise Security Audit</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html" class="active">Home</a>
+        <a href="analysis.html">Analysis Report</a>
+        <a href="history.html">History</a>
+      </nav>
+      <div class="status-pill" id="backend-status">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Checking API...</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">Passive &amp; Non-Intrusive Public Website Inspector</div>
+        <h1>Inspect Any Public Website with <span class="gradient-text">SitePulse</span></h1>
+        <p class="lead">
+          Analyze publicly accessible HTTP security headers, TLS certificates, performance observations,
+          technologies, privacy indicators, and configuration weaknesses in seconds — safely and beginner-friendly.
+        </p>
+
+        <div class="analyzer-box">
+          <form id="analyze-form" novalidate>
+            <div class="input-row">
+              <input
+                type="url"
+                id="url-input"
+                class="url-input"
+                placeholder="https://example.com"
+                aria-label="Website URL"
+                required
+              />
+              <button type="submit" class="btn-primary" id="analyze-btn">
+                Analyze Website
+              </button>
+            </div>
+          </form>
+
+          <div class="example-pills">
+            <span>Try an example:</span>
+            <button type="button" class="pill-btn" data-url="https://example.com">example.com</button>
+            <button type="button" class="pill-btn" data-url="https://www.wikipedia.org">wikipedia.org</button>
+            <button type="button" class="pill-btn" data-url="https://github.com">github.com</button>
+          </div>
+
+          <div class="error-banner" id="error-banner" role="alert"></div>
+
+          <div class="loading-panel" id="loading-panel">
+            <div style="display:flex; justify-content:space-between; font-size:0.88rem;">
+              <span id="loading-step">Validating URL and resolving public DNS...</span>
+              <span id="loading-pct">20%</span>
+            </div>
+            <div class="progress-bar-track">
+              <div class="progress-bar-fill" id="loading-bar"></div>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted);">
+              Performing safe, read-only passive inspection of public headers, TLS, and HTML metadata.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <h2>What SitePulse Analyzes</h2>
+          <p>Transparent, evidence-based passive observations without intrusive scanning or exploitation.</p>
+        </div>
+
+        <div class="grid-4">
+          <article class="card">
+            <div class="card-icon">🛡️</div>
+            <h3>Security &amp; TLS</h3>
+            <p>Inspects HTTPS, TLS certificate validity &amp; expiry, HSTS, CSP, X-Frame-Options, Referrer-Policy, and cookie flags.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">🔍</div>
+            <h3>Weakness Insights</h3>
+            <p>Distinguishes configuration weaknesses, potential risks, and informational findings with clear remediation steps.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⚡</div>
+            <h3>Performance &amp; Tech</h3>
+            <p>Measures passive response time, page size, compression, caching headers, and publicly detectable technologies.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">🔒</div>
+            <h3>Privacy &amp; Trust</h3>
+            <p>Checks for privacy policy links, cookie attributes, public contact details, and <code>security.txt</code> availability.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <h2>Recent Analyses</h2>
+            <p>Stored locally in your browser for quick access.</p>
+          </div>
+          <a href="history.html" class="btn-secondary">View Full History</a>
+        </div>
+        <div id="recent-history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>SitePulse</strong> – Website Enterprise Security Audit Analyzer
+      </div>
+      <div>
+        Passive public inspection only. Only analyze websites you own or have permission to assess.
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
+
