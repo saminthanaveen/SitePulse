@@ -1,93 +1,75 @@
-/** SitePulse enhanced analysis report. Uses only evidence returned by the existing passive analyzer. */
+/** SitePulse upgraded analysis dashboard — uses the existing passive analyzer response. */
 (function () {
-  const utils = window.SitePulseUtils || {};
-  const CURRENT_KEY = utils.CURRENT_KEY || "sitepulse_current_report";
-  const esc = utils.escapeHtml || ((v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])));
-  const fmtDate = utils.formatDate || (v => v ? new Date(v).toLocaleString() : "Not available");
-  const badgeClass = utils.assessmentBadgeClass || (() => "badge-info");
-  const safe = (v, fallback = "Not observed") => (v === null || v === undefined || v === "" ? fallback : v);
-  const count = (arr, level) => (arr || []).filter(x => String(x.severity || "").toLowerCase() === level.toLowerCase()).length;
+  const U = window.SitePulseUtils;
+  if (!U) return;
+  const { CURRENT_KEY, escapeHtml: esc, getHistory, assessmentBadgeClass, formatDate } = U;
+  const safe = (v, fallback = "Not available") => v === null || v === undefined || v === "" ? fallback : v;
+  const arr = (v) => Array.isArray(v) ? v : [];
+  const num = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+  const pct = (v, total) => total ? Math.round((v / total) * 100) : 0;
+  const levelOrder = { Critical: 0, High: 1, Medium: 2, Low: 3, Informational: 4 };
+  let allFindings = [];
 
-  function loadEntry() {
-    const id = new URLSearchParams(location.search).get("id");
-    try {
-      const history = JSON.parse(localStorage.getItem("sitepulse_history") || "[]");
-      if (id) { const found = history.find(x => x.id === id); if (found) return found; }
-      return JSON.parse(localStorage.getItem(CURRENT_KEY) || "null");
-    } catch { return null; }
+  function getEntry() {
+    const id = new URLSearchParams(location.search).get('id');
+    if (id) { const found = getHistory().find(x => x.id === id); if (found) return found; }
+    try { return JSON.parse(localStorage.getItem(CURRENT_KEY) || 'null'); } catch { return null; }
   }
-
-  function priority(findings) {
-    const rank = { Critical: 0, High: 1, Medium: 2, Low: 3, Informational: 4 };
-    return [...(findings || [])].sort((a,b) => (rank[a.severity] ?? 5) - (rank[b.severity] ?? 5));
+  function severityClass(s) { return `sev-${String(s || 'Informational').toLowerCase()}`; }
+  function severityCounts(items) {
+    const result = { Critical: 0, High: 0, Medium: 0, Low: 0, Informational: 0 };
+    items.forEach(x => { if (result[x.severity] !== undefined) result[x.severity]++; });
+    return result;
   }
-
-  function interpretation(report) {
-    const s = report.security || {}, o = report.overview || {}, p = report.performance || {}, pr = report.privacy || {};
-    const fs = report.findings || [];
-    const high = count(fs, "Critical") + count(fs, "High");
-    const positives = report.advantages || [];
-    const issues = report.disadvantages || [];
-    let headline = "The scan did not flag a high-severity configuration issue.";
-    if (high) headline = `The scan identified ${high} critical or high-severity item${high === 1 ? "" : "s"} that should be reviewed first.`;
-    else if (fs.length) headline = `The scan identified ${fs.length} configuration observation${fs.length === 1 ? "" : "s"} to review and improve.`;
-    else if (!o.accessible) headline = "The website did not return a normal accessible response during this scan.";
-    const next = priority(fs).slice(0, 3).map(f => f.name);
-    if (!next.length && p.suggestions?.length) next.push(p.suggestions[0]);
-    if (!next.length && !pr.has_privacy_policy) next.push("Review whether a privacy policy should be published.");
-    return { headline, high, positives, issues, next };
+  function renderSeverityOverview(items) {
+    const counts = severityCounts(items); const total = items.length || 1;
+    return Object.entries(counts).map(([name,count]) => `<div class="severity-line"><div class="severity-line-label"><span>${name}</span><strong>${count}</strong></div><div class="severity-track"><span class="${severityClass(name)}" style="width:${pct(count,total)}%"></span></div></div>`).join('');
   }
-
-  function renderFinding(f, i) {
-    const sev = String(f.severity || "Informational").toLowerCase();
-    return `<article class="spx-finding spx-sev-${esc(sev)}">
-      <div class="spx-finding-head"><div><span class="spx-index">${String(i + 1).padStart(2,"0")}</span><h3>${esc(f.name)}</h3></div><span class="spx-severity">${esc(f.severity || "Informational")}</span></div>
-      <p class="spx-finding-desc">${esc(f.description)}</p>
-      <div class="spx-finding-grid">
-        <div><b>Why this matters</b><p>${esc(f.why_it_matters)}</p></div>
-        <div><b>Potential impact</b><p>${esc(f.possible_impact)}</p></div>
-        <div class="spx-remedy"><b>Recommended action</b><p>${esc(f.remediation)}</p></div>
-      </div>
-      <div class="spx-finding-foot">Category: ${esc(f.category || "General configuration")}</div>
+  function findingCard(f, i) {
+    return `<article class="sp-finding" data-severity="${esc(f.severity)}" data-search="${esc([f.name,f.category,f.description,f.why_it_matters,f.remediation].join(' ').toLowerCase())}">
+      <div class="sp-finding-head"><div><span class="sp-finding-number">${String(i+1).padStart(2,'0')}</span><h3>${esc(f.name)}</h3><p>${esc(safe(f.category,'General observation'))}</p></div><span class="sp-severity ${severityClass(f.severity)}">${esc(safe(f.severity,'Informational'))}</span></div>
+      <p class="sp-finding-description">${esc(safe(f.description))}</p>
+      <div class="sp-finding-grid"><div><small>WHY IT MATTERS</small><p>${esc(safe(f.why_it_matters))}</p></div><div><small>POSSIBLE IMPACT</small><p>${esc(safe(f.possible_impact))}</p></div></div>
+      <div class="sp-remediation"><span>Recommended action</span><p>${esc(safe(f.remediation))}</p></div>
     </article>`;
   }
-
   function renderHeaders(headers) {
-    return (headers || []).map(h => `<div class="spx-header-row"><div><b>${esc(h.header)}</b><small>${esc(h.meaning)}</small></div><span class="spx-state ${h.configured ? "is-ok" : "is-missing"}">${h.configured ? "Present" : "Missing"}</span><code>${esc(h.value)}</code>${!h.configured ? `<p class="spx-recommend">Suggested: <code>${esc(h.recommended)}</code></p>` : ""}</div>`).join("") || `<p class="spx-muted">No header observations were returned.</p>`;
+    return headers.length ? `<div class="sp-header-list">${headers.map(h => `<div class="sp-header-row"><div><strong>${esc(h.header)}</strong><small>${esc(safe(h.meaning,''))}</small>${!h.configured && h.recommended ? `<code>${esc(h.recommended)}</code>` : ''}</div><span class="sp-state ${h.configured?'is-good':'is-missing'}">${h.configured?'Detected':'Missing'}</span></div>`).join('')}</div>` : '<p class="sp-muted">No header details were returned by this scan.</p>';
   }
-
-  function render(entry) {
-    const r = entry.report || {}, o = r.overview || {}, s = r.security || {}, tls = s.tls || {}, p = r.performance || {}, pr = r.privacy || {};
-    const fs = priority(r.findings || []), recs = r.recommendations || [], tech = r.technologies || [];
-    const insight = interpretation(r);
-    const score = Number(s.score || 0);
-    const scoreLabel = score >= 80 ? "Strong" : score >= 60 ? "Moderate" : score >= 40 ? "Needs improvement" : "High risk";
-    const root = document.getElementById("report-root");
-    root.innerHTML = `<div class="spx-report">
-      <section class="spx-hero"><div class="container">
-        <div class="spx-crumb">SITEPULSE <span>/</span> WEBSITE INTELLIGENCE REPORT</div>
-        <div class="spx-hero-line"><div><div class="spx-statusline"><span class="spx-dot ${o.accessible ? "" : "is-alert"}"></span>${o.accessible ? "Website responded" : "Response needs review"}<span>•</span>${esc(fmtDate(r.analyzed_at))}</div><h1>${esc(safe(o.title, "Website analysis"))}</h1><a class="spx-url" href="${esc(o.final_url || "#")}" target="_blank" rel="noopener noreferrer">${esc(o.final_url || "URL unavailable")}</a></div>
-        <div class="spx-actions"><button id="download-pdf-btn" class="btn-primary">Export report / PDF</button><a class="btn-secondary" href="index.html">New scan</a></div></div>
-        <div class="spx-executive"><div class="spx-score"><div class="spx-score-number">${esc(score)}<small>/100</small></div><div class="spx-score-label">Security configuration score</div><span class="spx-score-tag">${esc(scoreLabel)}</span></div>
-          <div class="spx-summary"><div class="spx-eyebrow">EXECUTIVE SUMMARY</div><h2>${esc(insight.headline)}</h2><p>This report summarizes publicly observable website configuration signals. It is not an exploit test, penetration test, or full vulnerability assessment.</p><div class="spx-summary-points"><span>✓ ${esc((r.advantages || []).length)} positive indicators</span><span>! ${esc(fs.length)} findings</span><span>↗ ${esc(recs.length)} recommended actions</span></div></div></div>
+  function renderReport(entry) {
+    const r = entry.report || {}; const ov = r.overview || {}; const sec = r.security || {}; const tls = sec.tls || {}; const perf = r.performance || {}; const priv = r.privacy || {};
+    allFindings = arr(r.findings);
+    const score = Math.max(0, Math.min(100, num(sec.score)));
+    const circumference = 2 * Math.PI * 54; const dash = circumference - score / 100 * circumference;
+    const counts = severityCounts(allFindings); const highRisk = counts.Critical + counts.High;
+    const summary = highRisk ? `${highRisk} high-priority issue${highRisk===1?'':'s'} need attention. Start with the highest-severity findings below.` : allFindings.length ? `No critical or high findings were reported. Review the ${allFindings.length} configuration observation${allFindings.length===1?'':'s'} and apply relevant recommendations.` : 'The passive checks did not flag any configuration weaknesses. This is not a guarantee that the website is vulnerability-free.';
+    const root = document.getElementById('report-root');
+    root.innerHTML = `<div class="sp-report-wrap">
+      <section class="sp-report-hero"><div class="container"><div class="sp-report-toolbar"><div><span class="sp-eyebrow">SITEPULSE / WEBSITE INTELLIGENCE</span><h1>Analysis overview</h1><p class="sp-target-url">${esc(safe(ov.final_url,entry.url))}</p><div class="sp-report-meta"><span>${esc(safe(ov.title,'Untitled website'))}</span><span>•</span><span>Scanned ${esc(formatDate(r.analyzed_at || entry.analyzed_at))}</span><span class="sp-status-chip">HTTP ${esc(safe(ov.status_code,'—'))}</span></div></div><div class="sp-actions"><button class="btn-secondary" id="export-csv-btn" type="button">Export findings CSV</button><button class="btn-primary" id="download-pdf-btn" type="button">Print / Save PDF</button><a class="btn-secondary" href="index.html">New scan</a></div></div>
+      <div class="sp-overview-grid"><div class="sp-score-card"><div class="sp-score-ring"><svg viewBox="0 0 132 132"><circle class="sp-ring-bg" cx="66" cy="66" r="54"></circle><circle class="sp-ring-value" cx="66" cy="66" r="54" stroke-dasharray="${circumference}" stroke-dashoffset="${dash}"></circle></svg><div class="sp-score-number"><strong>${score}</strong><small>/ 100</small></div></div><div><span class="sp-eyebrow">SECURITY CONFIGURATION</span><h2>${esc(safe(sec.assessment,'Not rated'))}</h2><p>Based on the passive checks completed in this scan.</p></div></div>
+      <div class="sp-summary-card"><span class="sp-eyebrow">EXECUTIVE SUMMARY</span><h2>${highRisk ? 'Action recommended' : 'Scan summary'}</h2><p>${esc(summary)}</p><div class="sp-summary-foot"><span>${allFindings.length} total observations</span><span>${arr(r.recommendations).length} recommendations</span></div></div></div>
+      <div class="sp-kpi-grid"><div class="sp-kpi"><span>HTTPS</span><strong>${sec.https_enabled?'Enabled':'Not detected'}</strong><small>${tls.valid?'TLS certificate trusted':safe(tls.error,'Certificate not verified')}</small></div><div class="sp-kpi"><span>Security headers</span><strong>${num(sec.headers_configured_count)} / ${num(sec.headers_total_count)}</strong><small>Protective response headers detected</small></div><div class="sp-kpi"><span>Server response</span><strong>${esc(safe(perf.response_time_ms,ov.response_time_ms))} ms</strong><small>Single HTTP request measurement</small></div><div class="sp-kpi"><span>Risk observations</span><strong>${allFindings.length}</strong><small>${highRisk} critical / high priority</small></div></div>
       </div></section>
-      <div class="container spx-content">
-        <section class="spx-section"><div class="spx-section-title"><div><span>01 / AT A GLANCE</span><h2>Website health snapshot</h2></div><p>Key signals collected during this scan.</p></div>
-          <div class="spx-metrics"><div><small>HTTP response</small><b>${esc(o.status_code)} ${esc(o.status_text)}</b><em>${o.accessible ? "Accessible" : "Check response"}</em></div><div><small>Server response time</small><b>${esc(p.response_time_ms ?? o.response_time_ms)} ms</b><em>Single request measurement</em></div><div><small>Security headers</small><b>${esc(s.headers_configured_count ?? 0)} / ${esc(s.headers_total_count ?? (s.headers || []).length)}</b><em>Protective headers detected</em></div><div><small>Transport security</small><b>${s.https_enabled ? "HTTPS" : "HTTP"}</b><em>${tls.valid ? "TLS certificate valid" : esc(tls.error || "TLS not validated")}</em></div><div><small>Privacy policy</small><b>${pr.has_privacy_policy ? "Detected" : "Not detected"}</b><em>Landing-page link check</em></div><div><small>Detected technologies</small><b>${tech.length}</b><em>Public technology signals</em></div></div>
-        </section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>02 / WHAT WE FOUND</span><h2>Strengths &amp; improvement areas</h2></div></div><div class="spx-two-col"><div class="spx-insight-card spx-good"><h3><span>+</span> Positive indicators <b>${(r.advantages || []).length}</b></h3>${(r.advantages || []).length ? `<ul>${r.advantages.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>` : `<p>No notable positive indicators were recorded by the current checks.</p>`}</div><div class="spx-insight-card spx-watch"><h3><span>!</span> Areas to improve <b>${(r.disadvantages || []).length}</b></h3>${(r.disadvantages || []).length ? `<ul>${r.disadvantages.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>` : `<p>No disadvantages were recorded by the current checks.</p>`}</div></div></section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>03 / PRIORITIZED RISK REGISTER</span><h2>Findings that need attention</h2></div><p>Highest severity appears first.</p></div><div class="spx-risk-counts"><span class="critical">Critical <b>${count(fs,"Critical")}</b></span><span class="high">High <b>${count(fs,"High")}</b></span><span class="medium">Medium <b>${count(fs,"Medium")}</b></span><span class="low">Low <b>${count(fs,"Low")}</b></span><span class="info">Info <b>${count(fs,"Informational")}</b></span></div>${fs.length ? fs.map(renderFinding).join("") : `<div class="spx-empty-card"><b>No findings were flagged by the passive checks.</b><p>This does not prove that the website has no vulnerabilities.</p></div>`}</section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>04 / SECURITY CONFIGURATION</span><h2>Transport &amp; browser protections</h2></div></div><div class="spx-panel"><h3>TLS certificate</h3><div class="spx-detail-grid"><div><small>HTTPS</small><b>${s.https_enabled ? "Enabled" : "Not enabled"}</b></div><div><small>Certificate validation</small><b>${tls.valid ? "Valid" : "Not valid / unavailable"}</b></div><div><small>Protocol</small><b>${esc(tls.protocol || "Not available")}</b></div><div><small>Days remaining</small><b>${esc(tls.days_remaining ?? "Not available")}</b></div><div><small>Issuer</small><b>${esc(tls.issuer?.commonName || tls.issuer?.organizationName || "Not available")}</b></div><div><small>Expiry</small><b>${esc(tls.valid_to || "Not available")}</b></div></div></div><div class="spx-panel"><h3>HTTP security headers</h3>${renderHeaders(s.headers)}</div></section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>05 / PERFORMANCE &amp; DELIVERY</span><h2>Performance observations</h2></div><p>These are passive HTTP measurements, not Lighthouse scores.</p></div><div class="spx-metrics spx-performance"><div><small>HTML response size</small><b>${esc(p.page_size_kb)} KB</b><em>${esc(p.page_size_bytes)} bytes</em></div><div><small>Content compression</small><b>${esc(p.content_encoding)}</b><em>Response header</em></div><div><small>Cache policy</small><b>${esc(p.cache_control)}</b><em>Cache-Control header</em></div><div><small>Page assets observed</small><b>${esc(p.external_scripts)} scripts · ${esc(p.stylesheets)} styles</b><em>${esc(p.images)} images</em></div></div><div class="spx-advice-list">${(p.suggestions || []).map((x,i)=>`<div><span>${i+1}</span><p>${esc(x)}</p></div>`).join("")}</div><p class="spx-note">${esc(p.scope_note || "Measurements are based on a single passive HTTP fetch.")}</p></section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>06 / PRIVACY &amp; TECHNOLOGY</span><h2>Trust signals and detected stack</h2></div></div><div class="spx-two-col"><div class="spx-panel"><h3>Privacy &amp; disclosure</h3><dl class="spx-dl"><dt>Privacy policy</dt><dd>${pr.has_privacy_policy ? "Detected" : "Not detected"}</dd><dt>Terms of service</dt><dd>${pr.has_terms ? "Detected" : "Not detected"}</dd><dt>Contact information</dt><dd>${pr.public_contact_emails?.length ? esc(pr.public_contact_emails.join(", ")) : pr.has_contact_page ? "Contact page link detected" : "Not detected"}</dd><dt>security.txt</dt><dd>${pr.security_txt?.available ? "Available" : "Not found"}</dd><dt>Cookies observed</dt><dd>${esc(pr.cookies_observed ?? (pr.cookies || []).length)}</dd></dl></div><div class="spx-panel"><h3>Technology signals</h3>${tech.length ? tech.map(t=>`<div class="spx-tech"><b>${esc(t.name)}</b><span>${esc(t.category)} · ${esc(t.confidence)} confidence</span><small>Evidence: ${esc(t.evidence)}</small></div>`).join("") : `<p class="spx-muted">No specific technologies were reliably identified from the available public signals.</p>`}</div></div></section>
-        <section class="spx-section"><div class="spx-section-title"><div><span>07 / ACTION PLAN</span><h2>What to fix next</h2></div><p>Use this checklist to track remediation.</p></div><div class="spx-action-plan">${recs.length ? recs.map((rec,i)=>`<label class="spx-action"><input type="checkbox" id="spx-rec-${i}"><span class="spx-action-check"></span><span class="spx-action-body"><b>${esc(rec.title)}</b><small>${esc(rec.action)}</small></span><span class="spx-priority">${esc(rec.priority)}</span></label>`).join("") : `<p>No recommended actions were generated for this scan.</p>`}</div></section>
-        <section class="spx-section spx-method"><h2>How to read this report</h2><p>The security score is a configuration score based on the checks implemented by SitePulse, including HTTPS, TLS, selected security headers, cookie flags and mixed-content observations. It is not a probability that a site is safe. Findings describe observed configuration weaknesses and should be manually validated by the website owner.</p><p><b>Scope limitation:</b> ${esc(r.disclaimer || "Passive analysis only; the scan does not perform intrusive testing.")}</p></section>
+      <div class="container sp-report-body"><nav class="sp-section-nav"><a href="#priority">Overview</a><a href="#findings">Findings</a><a href="#security">Security</a><a href="#performance">Performance</a><a href="#privacy">Privacy</a><a href="#actions">Action plan</a></nav>
+      <section class="sp-panel" id="priority"><div class="sp-panel-heading"><div><span class="sp-eyebrow">01 / PRIORITY</span><h2>Risk distribution</h2><p>Findings grouped by the severity assigned by the analyzer.</p></div><span class="sp-count-pill">${allFindings.length} findings</span></div><div class="sp-risk-layout"><div class="sp-risk-bars">${renderSeverityOverview(allFindings)}</div><div class="sp-risk-note"><strong>${highRisk ? `${highRisk} high-priority item${highRisk===1?'':'s'}` : 'No high-priority findings'}</strong><p>${highRisk?'Review Critical and High items first. Confirm each issue in your own environment before making changes.':'Continue reviewing medium and low observations. A passive scan has limited visibility into application behavior.'}</p></div></div></section>
+      <section class="sp-panel" id="findings"><div class="sp-panel-heading"><div><span class="sp-eyebrow">02 / FINDINGS</span><h2>What needs attention</h2><p>Each item includes the observation, why it matters and a suggested fix.</p></div></div><div class="sp-filter-row"><input id="finding-search" type="search" placeholder="Search findings..." aria-label="Search findings"><select id="finding-severity" aria-label="Filter by severity"><option value="all">All severities</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option><option>Informational</option></select><span id="finding-count">${allFindings.length} shown</span></div><div id="findings-list">${allFindings.length?allFindings.map(findingCard).join(''):'<div class="sp-empty"><strong>No findings were flagged</strong><p>This means the configured passive checks did not identify an issue. It is not a full penetration test.</p></div>'}</div></section>
+      <section class="sp-panel" id="security"><div class="sp-panel-heading"><div><span class="sp-eyebrow">03 / SECURITY POSTURE</span><h2>Security configuration</h2><p>Transport encryption, certificate details and response-header checks.</p></div></div><div class="sp-two-col"><div class="sp-detail-card"><h3>Transport & TLS</h3><dl class="sp-detail-list"><div><dt>HTTPS enabled</dt><dd>${sec.https_enabled?'Yes':'No'}</dd></div><div><dt>Certificate validation</dt><dd>${tls.valid?'Trusted':esc(safe(tls.error,'Unavailable'))}</dd></div><div><dt>Protocol</dt><dd>${esc(safe(tls.protocol))}</dd></div><div><dt>Certificate expires</dt><dd>${esc(safe(tls.valid_to))}</dd></div><div><dt>Days remaining</dt><dd>${esc(safe(tls.days_remaining))}</dd></div></dl></div><div class="sp-detail-card"><h3>HTTP security headers</h3><div class="sp-header-summary"><strong>${num(sec.headers_configured_count)} / ${num(sec.headers_total_count)}</strong><span>configured</span></div>${renderHeaders(arr(sec.headers))}</div></div><div class="sp-detail-card sp-overflow"><h3>Observed cookies</h3>${arr(sec.cookies).length?`<table class="sp-table"><thead><tr><th>Cookie</th><th>Secure</th><th>HttpOnly</th><th>SameSite</th></tr></thead><tbody>${arr(sec.cookies).map(c=>`<tr><td>${esc(c.name)}</td><td>${c.secure?'Yes':'No'}</td><td>${c.httponly?'Yes':'No'}</td><td>${esc(safe(c.samesite))}</td></tr>`).join('')}</tbody></table>`:'<p class="sp-muted">No cookies were observed in the initial response.</p>'}</div></section>
+      <section class="sp-panel" id="performance"><div class="sp-panel-heading"><div><span class="sp-eyebrow">04 / PERFORMANCE</span><h2>Performance observations</h2><p>Lightweight response and HTML asset measurements, not a browser Lighthouse test.</p></div></div><div class="sp-metric-grid"><div><span>Response time</span><strong>${esc(safe(perf.response_time_ms))} ms</strong></div><div><span>Page size</span><strong>${esc(safe(perf.page_size_kb))} KB</strong></div><div><span>External scripts</span><strong>${num(perf.external_scripts)}</strong></div><div><span>Stylesheets</span><strong>${num(perf.stylesheets)}</strong></div><div><span>Images</span><strong>${num(perf.images)}</strong></div><div><span>Compression</span><strong>${esc(safe(perf.content_encoding))}</strong></div></div><div class="sp-recommend-box"><h3>Performance suggestions</h3><ul>${arr(perf.suggestions).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>No suggestions were returned.</li>'}</ul><small>${esc(safe(perf.scope_note,''))}</small></div></section>
+      <section class="sp-panel" id="privacy"><div class="sp-panel-heading"><div><span class="sp-eyebrow">05 / PRIVACY & TECHNOLOGY</span><h2>Trust signals and detected stack</h2><p>Publicly visible indicators found on the landing page and response.</p></div></div><div class="sp-two-col"><div class="sp-detail-card"><h3>Privacy indicators</h3><dl class="sp-detail-list"><div><dt>Privacy policy</dt><dd>${priv.has_privacy_policy?'Detected':'Not detected'}</dd></div><div><dt>Terms of service</dt><dd>${priv.has_terms?'Detected':'Not detected'}</dd></div><div><dt>Contact information</dt><dd>${priv.has_contact_page?'Detected':'Not detected'}</dd></div><div><dt>security.txt</dt><dd>${priv.security_txt&&priv.security_txt.available?'Available':'Not found'}</dd></div><div><dt>Cookies observed</dt><dd>${num(priv.cookies_observed)}</dd></div></dl></div><div class="sp-detail-card"><h3>Detected technologies</h3>${arr(r.technologies).length?arr(r.technologies).map(t=>`<div class="sp-tech-row"><div><strong>${esc(t.name)}</strong><small>${esc(t.category)} · ${esc(t.confidence)} confidence</small></div><p>${esc(t.evidence)}</p></div>`).join(''):'<p class="sp-muted">No technology could be reliably identified from the available public signals.</p>'}</div></div><div class="sp-detail-card"><h3>Website overview</h3><dl class="sp-detail-list"><div><dt>Requested URL</dt><dd>${esc(safe(ov.requested_url))}</dd></div><div><dt>Final URL</dt><dd>${esc(safe(ov.final_url))}</dd></div><div><dt>HTTP status</dt><dd>${esc(safe(ov.status_code))} ${esc(safe(ov.status_text,''))}</dd></div><div><dt>Page title</dt><dd>${esc(safe(ov.title))}</dd></div><div><dt>Meta description</dt><dd>${esc(safe(ov.description))}</dd></div><div><dt>Mobile viewport tag</dt><dd>${ov.has_viewport?'Detected':'Not detected'}</dd></div><div><dt>Redirects</dt><dd>${num(ov.redirect_count)}</dd></div></dl></div></section>
+      <section class="sp-panel" id="actions"><div class="sp-panel-heading"><div><span class="sp-eyebrow">06 / NEXT STEPS</span><h2>Recommended action plan</h2><p>Tick off improvements as your team completes them. Progress is saved in this browser.</p></div><span class="sp-count-pill" id="action-progress">0 / ${arr(r.recommendations).length} completed</span></div><div class="sp-progress-track"><span id="action-progress-bar"></span></div><div id="action-list">${arr(r.recommendations).length?arr(r.recommendations).map((rec,i)=>`<label class="sp-action-item"><input type="checkbox" data-action-index="${i}"><span><strong>${esc(rec.title)}</strong><small class="sp-severity ${severityClass(rec.priority)}">${esc(rec.priority)}</small><p>${esc(rec.action)}</p></span></label>`).join(''):'<p class="sp-muted">No recommendations were returned for this scan.</p>'}</div></section>
+      <p class="sp-disclaimer">${esc(safe(r.disclaimer,'Passive checks only. This report is not a full security audit or penetration test.'))}</p>
       </div></div>`;
-    document.getElementById("download-pdf-btn")?.addEventListener("click", () => window.print());
+    bindReport(entry);
   }
-
-  document.addEventListener("DOMContentLoaded", () => {
-    const entry = loadEntry();
-    if (entry?.report) render(entry);
-  });
+  function bindReport(entry) {
+    const search=document.getElementById('finding-search'), filter=document.getElementById('finding-severity'), list=document.getElementById('findings-list'), count=document.getElementById('finding-count');
+    function applyFilter(){const q=(search.value||'').toLowerCase();const sev=filter.value;let shown=0;list.querySelectorAll('.sp-finding').forEach(card=>{const ok=(sev==='all'||card.dataset.severity===sev)&&card.dataset.search.includes(q);card.hidden=!ok;if(ok)shown++;});count.textContent=`${shown} shown`;}
+    search.addEventListener('input',applyFilter);filter.addEventListener('change',applyFilter);
+    document.getElementById('download-pdf-btn').addEventListener('click',()=>window.print());
+    document.getElementById('export-csv-btn').addEventListener('click',()=>{const rows=[['Severity','Finding','Category','Description','Why it matters','Possible impact','Recommended action'],...allFindings.map(f=>[f.severity,f.name,f.category,f.description,f.why_it_matters,f.possible_impact,f.remediation])];const csv=rows.map(row=>row.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sitepulse-findings.csv';a.click();URL.revokeObjectURL(url);});
+    const key=`sitepulse_actions_${entry.id}`;let completed={};try{completed=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch{}
+    const checks=[...document.querySelectorAll('[data-action-index]')];function update(){const done=checks.filter(c=>c.checked).length;document.getElementById('action-progress').textContent=`${done} / ${checks.length} completed`;document.getElementById('action-progress-bar').style.width=`${checks.length?done/checks.length*100:0}%`;localStorage.setItem(key,JSON.stringify(Object.fromEntries(checks.map(c=>[c.dataset.actionIndex,c.checked]))));}
+    checks.forEach(c=>{c.checked=!!completed[c.dataset.actionIndex];c.addEventListener('change',update);});update();
+  }
+  document.addEventListener('DOMContentLoaded',()=>{const entry=getEntry();if(entry&&entry.report)renderReport(entry);});
 })();

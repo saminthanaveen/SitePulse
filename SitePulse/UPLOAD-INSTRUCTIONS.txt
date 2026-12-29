@@ -1,0 +1,28 @@
+SITEPULSE DASHBOARD + UI UPGRADE
+
+This package is a PATCH for your existing repository, not a replacement project.
+
+Upload/replace these files at the matching paths in your GitHub repository:
+- frontend/js/analysis.js
+- frontend/js/history.js
+- frontend/css/dashboard.css
+- frontend/css/style.css
+
+The HTML pages and logo are included as reference copies; you do not need to replace them.
+
+What changes:
+- Analysis dashboard redesigned around an executive summary, score, KPIs and risk distribution.
+- Findings can be searched and filtered by severity.
+- Security headers, TLS, performance, privacy and detected technologies are organized into clear sections.
+- Recommendations become a browser-saved action checklist.
+- Export findings to CSV and print/save the report as PDF.
+- History page gains summary metrics, sorting, search and individual scan deletion.
+- Shared dark UI styling refinements.
+
+Compatibility and limitations:
+- Uses the existing /api/analyze response from backend/analyzer.py.
+- Does not add new vulnerability scanning or claim a full penetration test.
+- Scan history and action checklist remain in each visitor's browser localStorage.
+- Keep backend/app.py, backend/analyzer.py and requirements.txt unchanged.
+
+After upload, commit changes and wait for Render deployment. Then run a NEW scan to see the redesigned report. Old reports saved in localStorage may also render if they contain the current report fields.

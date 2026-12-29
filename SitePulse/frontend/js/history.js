@@ -1,88 +1,14 @@
-﻿/**
- * SitePulse – Analysis History Controller
- */
-
-(function () {
-  const {
-    HISTORY_KEY,
-    escapeHtml,
-    getHistory,
-    assessmentBadgeClass,
-    formatDate,
-  } = window.SitePulseUtils;
-
-  function renderHistoryList(filterText = "") {
-    const container = document.getElementById("history-container");
-    if (!container) return;
-
-    const query = filterText.trim().toLowerCase();
-    const items = getHistory().filter((item) => {
-      if (!query) return true;
-      return (
-        (item.url || "").toLowerCase().includes(query) ||
-        (item.title || "").toLowerCase().includes(query) ||
-        (item.assessment || "").toLowerCase().includes(query)
-      );
-    });
-
-    if (items.length === 0) {
-      container.innerHTML = `
-        <div class="card" style="text-align:center; padding:2.5rem; color:var(--text-secondary);">
-          <p style="margin-bottom:1rem;">No matching analysis history found.</p>
-          <a href="index.html" class="btn-primary">Analyze a Website</a>
-        </div>`;
-      return;
-    }
-
-    container.innerHTML = items
-      .map(
-        (item) => `
-        <div class="history-row">
-          <div>
-            <div class="history-url">${escapeHtml(item.url)}</div>
-            <div class="history-meta">
-              ${escapeHtml(item.title)} &bull; ${escapeHtml(formatDate(item.analyzed_at))}
-            </div>
-          </div>
-          <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
-            <span class="badge ${assessmentBadgeClass(item.assessment)}">
-              ${escapeHtml(item.assessment)} (${escapeHtml(item.score)}/100)
-            </span>
-            <a href="analysis.html?id=${encodeURIComponent(item.id)}" class="btn-secondary">View Report</a>
-            <button type="button" class="btn-secondary delete-item-btn" data-id="${escapeHtml(item.id)}" style="color:#ef4444;">
-              Delete
-            </button>
-          </div>
-        </div>`
-      )
-      .join("");
-
-    container.querySelectorAll(".delete-item-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetId = btn.getAttribute("data-id");
-        const remaining = getHistory().filter((item) => item.id !== targetId);
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(remaining));
-        renderHistoryList(document.getElementById("history-search")?.value || "");
-      });
-    });
-  }
-
-  document.addEventListener("DOMContentLoaded", () => {
-    const searchInput = document.getElementById("history-search");
-    const clearBtn = document.getElementById("clear-history-btn");
-
-    renderHistoryList();
-
-    if (searchInput) {
-      searchInput.addEventListener("input", () => renderHistoryList(searchInput.value));
-    }
-
-    if (clearBtn) {
-      clearBtn.addEventListener("click", () => {
-        localStorage.removeItem(HISTORY_KEY);
-        renderHistoryList();
-      });
-    }
-  });
+/** SitePulse upgraded local analysis history. */
+(function(){
+ const U=window.SitePulseUtils;if(!U)return;const {getHistory,assessmentBadgeClass,formatDate,escapeHtml:esc}=U;
+ const root=document.getElementById('history-container');if(!root)return;let sortMode='newest';
+ root.innerHTML=`<div class="sp-history-summary" id="history-summary"></div><div class="sp-history-tools"><input id="history-search" type="search" placeholder="Search domain, title or assessment..."><select id="history-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="score-high">Highest score</option><option value="score-low">Lowest score</option></select><button class="btn-secondary" id="clear-history-btn">Clear history</button></div><div id="history-results"></div>`;
+ const search=document.getElementById('history-search'),sort=document.getElementById('history-sort'),results=document.getElementById('history-results');
+ function render(){const all=getHistory();const scores=all.map(x=>Number(x.score)||0);document.getElementById('history-summary').innerHTML=`<div><span>Total scans</span><strong>${all.length}</strong></div><div><span>Average security score</span><strong>${all.length?Math.round(scores.reduce((a,b)=>a+b,0)/all.length):'—'}</strong></div><div><span>Strong assessments</span><strong>${all.filter(x=>x.assessment==='Strong').length}</strong></div>`;
+ let items=all.filter(x=>`${x.url||''} ${x.title||''} ${x.assessment||''}`.toLowerCase().includes(search.value.toLowerCase()));if(sort.value==='oldest')items.reverse();if(sort.value==='score-high')items.sort((a,b)=>(b.score||0)-(a.score||0));if(sort.value==='score-low')items.sort((a,b)=>(a.score||0)-(b.score||0));
+ if(!items.length){results.innerHTML=`<div class="sp-empty"><strong>${all.length?'No matching scans':'Your scan history is empty'}</strong><p>${all.length?'Try a different search term.':'Run a website analysis to see results here.'}</p><a class="btn-primary" href="index.html">Analyze a website</a></div>`;return;}
+ results.innerHTML=`<div class="sp-history-table-wrap"><table class="sp-history-table"><thead><tr><th>Website</th><th>Scanned</th><th>Security score</th><th>Assessment</th><th></th></tr></thead><tbody>${items.map(x=>`<tr><td><strong>${esc(x.title||'Untitled website')}</strong><small>${esc(x.url)}</small></td><td>${esc(formatDate(x.analyzed_at))}</td><td><span class="sp-history-score">${Number(x.score)||0}<small>/100</small></span></td><td><span class="badge ${assessmentBadgeClass(x.assessment)}">${esc(x.assessment||'Unrated')}</span></td><td><a class="btn-secondary" href="analysis.html?id=${encodeURIComponent(x.id)}">Open report</a><button class="sp-delete-scan" data-delete="${esc(x.id)}" aria-label="Delete scan">×</button></td></tr>`).join('')}</tbody></table></div>`;
+ results.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.delete;localStorage.setItem(U.HISTORY_KEY,JSON.stringify(getHistory().filter(x=>x.id!==id)));render();}));
+ }
+ search.addEventListener('input',render);sort.addEventListener('change',render);document.getElementById('clear-history-btn').addEventListener('click',()=>{if(confirm('Clear all SitePulse scan history saved in this browser?')){localStorage.removeItem(U.HISTORY_KEY);localStorage.removeItem(U.CURRENT_KEY);render();}});render();
 })();
-
